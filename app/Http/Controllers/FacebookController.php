@@ -159,31 +159,8 @@ class FacebookController extends Controller
             );
         }
 
-        // Lấy lại từ DB để hiển thị (đảm bảo dữ liệu đang show chính là dữ liệu đã lưu)
-        $storedAccountsQuery = FacebookAdAccount::query();
-
-        if ($facebookUserId) {
-            $storedAccountsQuery->where('facebook_user_id', $facebookUserId);
-        }
-
-        $storedAccounts = $storedAccountsQuery
-            ->orderBy('name')
-            ->get()
-            ->map(function (FacebookAdAccount $account) {
-                return [
-                    'id'             => $account->facebook_id,
-                    'account_id'     => $account->account_id,
-                    'name'           => $account->name,
-                    'account_status' => $account->account_status,
-                    'currency'       => $account->currency,
-                ];
-            })
-            ->values()
-            ->all();
-
-        return view('facebook', [
-            'adAccounts' => $storedAccounts,
-        ]);
+        // Sau khi lưu xong, redirect về trang home (localhost:8000/)
+        return redirect()->route('home');
     }
 }
 
