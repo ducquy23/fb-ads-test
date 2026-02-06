@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FacebookAdAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -14,7 +15,23 @@ class FacebookController extends Controller
     */
     public function index()
     {
-        return view('facebook');
+        $adAccounts = FacebookAdAccount::orderBy('name')
+            ->get()
+            ->map(function (FacebookAdAccount $account) {
+                return [
+                    'id'             => $account->facebook_id,
+                    'account_id'     => $account->account_id,
+                    'name'           => $account->name,
+                    'account_status' => $account->account_status,
+                    'currency'       => $account->currency,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return view('facebook', [
+            'adAccounts' => $adAccounts,
+        ]);
     }
 
     /**
@@ -113,8 +130,59 @@ class FacebookController extends Controller
 
         $adAccounts = $adsResponse->json('data') ?? [];
 
+        // Lấy thông tin user Facebook để gắn vào bản ghi (nếu cần dùng sau này)
+        $meResponse = Http::get('https://graph.facebook.com/v21.0/me', [
+            'access_token' => $accessToken,
+            'fields'       => 'id,name',
+        ]);
+
+        $facebookUserId = $meResponse->successful()
+            ? $meResponse->json('id')
+            : null;
+
+        // Lưu/ cập nhật vào database
+        foreach ($adAccounts as $account) {
+            if (! isset($account['id'])) {
+                continue;
+            }
+
+            FacebookAdAccount::updateOrCreate(
+                ['facebook_id' => $account['id']],
+                [
+                    'facebook_user_id' => $facebookUserId,
+                    'account_id'       => $account['account_id'] ?? null,
+                    'name'             => $account['name'] ?? null,
+                    'account_status'   => $account['account_status'] ?? null,
+                    'currency'         => $account['currency'] ?? null,
+                    'data'             => $account,
+                ],
+            );
+        }
+
+        // Lấy lại từ DB để hiển thị (đảm bảo dữ liệu đang show chính là dữ liệu đã lưu)
+        $storedAccountsQuery = FacebookAdAccount::query();
+
+        if ($facebookUserId) {
+            $storedAccountsQuery->where('facebook_user_id', $facebookUserId);
+        }
+
+        $storedAccounts = $storedAccountsQuery
+            ->orderBy('name')
+            ->get()
+            ->map(function (FacebookAdAccount $account) {
+                return [
+                    'id'             => $account->facebook_id,
+                    'account_id'     => $account->account_id,
+                    'name'           => $account->name,
+                    'account_status' => $account->account_status,
+                    'currency'       => $account->currency,
+                ];
+            })
+            ->values()
+            ->all();
+
         return view('facebook', [
-            'adAccounts' => $adAccounts,
+            'adAccounts' => $storedAccounts,
         ]);
     }
 }
